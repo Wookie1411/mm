@@ -33,7 +33,7 @@ import { useToast } from '@/providers/ToastProvider.tsx';
 import * as api from './api';
 import ProjectIcon from './ProjectIcon';
 import { Installed, InstallResult, Project, ProviderId, SearchPage, Settings, Target } from './types';
-import { formatNumber, PROVIDER_LABELS, projectKey, SORTS } from './util';
+import { formatNumber, PLUGIN_ONLY_PROVIDERS, PROVIDER_LABELS, PROVIDERS, projectKey, SORTS } from './util';
 
 interface Props {
   /** Set from Diagnose: search for this. */
@@ -166,8 +166,17 @@ export default function Browse({
   const [sort, setSort] = useState('relevance');
   const [perPage, setPerPage] = useState('24');
   const [serverOnly, setServerOnly] = useState(true);
-  // CurseForge does not say which projects run on servers
+  // only Modrinth says which projects run on servers (Hangar and SpigotMC only have server plugins)
   const serverFilter = provider === 'modrinth';
+  const available = (p: ProviderId) =>
+    settings.providers.includes(p) && (target.kind === 'plugins' || !PLUGIN_ONLY_PROVIDERS.includes(p));
+  // Hangar and SpigotMC have nothing outside plugins: fall back when the content type changes
+  useEffect(() => {
+    if (!available(provider)) {
+      const next = PROVIDERS.find(available);
+      if (next) setProvider(next);
+    }
+  }, [target.kind, provider, settings.providers]);
   const [query, setQuery] = useState(searchSeed?.query ?? '');
   useEffect(() => {
     if (searchSeed) setQuery(searchSeed.query);
@@ -232,10 +241,10 @@ export default function Browse({
           allowDeselect={false}
           value={provider}
           onChange={(v) => v && setProvider(v as ProviderId)}
-          data={(['modrinth', 'curseforge'] as ProviderId[]).map((p) => ({
+          data={PROVIDERS.map((p) => ({
             value: p,
             label: PROVIDER_LABELS[p],
-            disabled: !settings.providers.includes(p),
+            disabled: !available(p),
           }))}
         />
         <Select
@@ -282,7 +291,7 @@ export default function Browse({
             label={
               serverFilter
                 ? 'Hide projects marked as client-only (shaders, HUDs, minimaps …): they do nothing on a server.'
-                : 'CurseForge does not say which projects run on servers, so this filter only works for Modrinth.'
+                : `${PROVIDER_LABELS[provider]} does not say which projects run on servers, so this filter only works for Modrinth.`
             }
             multiline
             w={280}

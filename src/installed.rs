@@ -4,7 +4,7 @@
 use crate::{
     ctx::Ctx,
     files::Entry,
-    providers::{Identified, Project, Provider, Version, curseforge},
+    providers::{self, Identified, Project, Provider, Version, curseforge},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -183,7 +183,7 @@ pub async fn scan(ctx: &Ctx, directory: Option<String>, loader: Option<&str>, ga
 
     // --- projects and versions we do not have yet
     let mut projects: HashMap<(Provider, String), Project> = HashMap::new();
-    for provider in [Provider::Modrinth, Provider::Curseforge] {
+    for provider in [Provider::Modrinth, Provider::Curseforge, Provider::Hangar, Provider::Spigot] {
         let ids: Vec<String> = ident
             .values()
             .filter(|i| i.provider == provider)
@@ -212,6 +212,33 @@ pub async fn scan(ctx: &Ctx, directory: Option<String>, loader: Option<&str>, ga
             Provider::Curseforge => match ctx.curseforge() {
                 Ok(c) => {
                     let (p, v) = tokio::join!(c.projects(&ids), c.versions_by_id(&missing_versions));
+                    p.and_then(|p| v.map(|v| (p, v)))
+                }
+                Err(e) => Err(e),
+            },
+            Provider::Hangar => match ctx.hangar() {
+                Ok(h) => {
+                    let (p, v) = tokio::join!(h.projects(&ids), h.versions_by_id(&missing_versions));
+                    p.and_then(|p| v.map(|v| (p, v)))
+                }
+                Err(e) => Err(e),
+            },
+            // SpigotMC versions are only found through their plugin
+            Provider::Spigot => match ctx.spigot() {
+                Ok(sp) => {
+                    let pairs: HashSet<(String, String)> = ident
+                        .values()
+                        .filter(|i| i.provider == provider && missing_versions.contains(&i.version_id))
+                        .map(|i| (i.project_id.clone(), i.version_id.clone()))
+                        .collect();
+                    let versions = async {
+                        let mut out = Vec::new();
+                        for (project, version) in &pairs {
+                            out.push(sp.version(project, version).await?);
+                        }
+                        Ok::<_, anyhow::Error>(out)
+                    };
+                    let (p, v) = tokio::join!(sp.projects(&ids), versions);
                     p.and_then(|p| v.map(|v| (p, v)))
                 }
                 Err(e) => Err(e),
@@ -292,6 +319,30 @@ pub async fn scan(ctx: &Ctx, directory: Option<String>, loader: Option<&str>, ga
                         }
                     }
                     Err(e) => warnings.push(format!("Update check: {e}")),
+                }
+            }
+            Err(e) => warnings.push(format!("Update check: {e}")),
+        }
+    }
+
+    // Hangar and SpigotMC have no bulk lookup: the newest version per plugin
+    let plugin_paths: Vec<(String, Identified)> = paths
+        .iter()
+        .filter_map(|p| {
+            ident.get(p).filter(|i| matches!(i.provider, Provider::Hangar | Provider::Spigot)).map(|i| (p.clone(), i.clone()))
+        })
+        .collect();
+    for (path, i) in plugin_paths {
+        match crate::routes::fetch_versions(ctx, i.provider, &i.project_id, loader, game_version).await {
+            Ok(versions) => {
+                // newer than what runs, so a beta in use is not "updated" to an older release
+                let current = known_versions.get(&(i.provider, i.version_id.clone())).and_then(|v| v.published.clone());
+                if let Some(best) = providers::pick_best(versions)
+                    && best.id != i.version_id
+                    && best.file.as_ref().is_some_and(|f| f.url.is_some())
+                    && current.is_none_or(|c| best.published.as_ref().is_some_and(|b| *b > c))
+                {
+                    updates.insert(path, best);
                 }
             }
             Err(e) => warnings.push(format!("Update check: {e}")),

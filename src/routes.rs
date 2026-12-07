@@ -22,6 +22,7 @@ use shared::{
 };
 use std::collections::VecDeque;
 use utoipa_axum::router::OpenApiRouter;
+use wings_api::Algorithm;
 
 type ServerPath = Path<String>;
 type ProjectPath = Path<(String, String, String)>;
@@ -202,6 +203,8 @@ async fn search(
             match provider {
                 Provider::Modrinth => ctx.modrinth()?.search(&query).await,
                 Provider::Curseforge => ctx.curseforge()?.search(&query).await,
+                Provider::Hangar => ctx.hangar()?.search(&query).await,
+                Provider::Spigot => ctx.spigot()?.search(&query).await,
             }
         })
         .await?;
@@ -228,6 +231,8 @@ async fn project(
             match provider {
                 Provider::Modrinth => ctx.modrinth()?.project(&id).await,
                 Provider::Curseforge => ctx.curseforge()?.project(&id).await,
+                Provider::Hangar => ctx.hangar()?.project(&id).await,
+                Provider::Spigot => ctx.spigot()?.project(&id).await,
             }
         })
         .await?;
@@ -252,6 +257,9 @@ pub(crate) async fn fetch_versions(
         match provider {
             Provider::Modrinth => ctx.modrinth()?.versions(project, loader, game_version).await,
             Provider::Curseforge => ctx.curseforge()?.versions(project, loader, game_version).await,
+            Provider::Hangar => ctx.hangar()?.versions(project, loader, game_version).await,
+            // SpigotMC plugins only list tested versions, so there is nothing to filter on
+            Provider::Spigot => ctx.spigot()?.versions(project, loader).await,
         }
     })
     .await
@@ -414,6 +422,8 @@ pub(crate) async fn load_version(
     let v = match provider {
         Provider::Modrinth => ctx.modrinth()?.version(version, loader).await?,
         Provider::Curseforge => ctx.curseforge()?.version(project, version).await?,
+        Provider::Hangar => ctx.hangar()?.version(version, loader).await?,
+        Provider::Spigot => ctx.spigot()?.version(project, version).await?,
     };
     if v.project_id != project {
         return Err(display("That version belongs to a different project."));
@@ -425,6 +435,8 @@ async fn load_project(ctx: &Ctx, provider: Provider, id: &str) -> Result<Project
     let mut found = match provider {
         Provider::Modrinth => ctx.modrinth()?.projects(&[id.to_string()]).await?,
         Provider::Curseforge => ctx.curseforge()?.projects(&[id.to_string()]).await?,
+        Provider::Hangar => ctx.hangar()?.projects(&[id.to_string()]).await?,
+        Provider::Spigot => ctx.spigot()?.projects(&[id.to_string()]).await?,
     };
     found.pop().ok_or_else(|| display("The project does not exist."))
 }
@@ -625,7 +637,15 @@ async fn install_one(
         _ => {}
     }
 
-    if let Some(sha1) = &file.sha1 {
+    // remember what this jar is; sources without hashes (Hangar, SpigotMC) get theirs from Wings
+    let sha1 = match &file.sha1 {
+        Some(sha1) => Some(sha1.clone()),
+        None => {
+            let path = format!("{dir}/{target}");
+            ctx.files.fingerprints(std::slice::from_ref(&path), Algorithm::Sha1).await.get(&path).map(|h| h.to_lowercase())
+        }
+    };
+    if let Some(sha1) = &sha1 {
         installed::record(ctx, sha1, &version).await;
     }
     mods.retain(|m| Some(&m.file) != replace.as_ref());

@@ -1,11 +1,13 @@
-//! Modrinth and CurseForge behind one shape. Everything the page shows is one of the
+//! Modrinth, CurseForge, Hangar and SpigotMC behind one shape. Everything the page shows is one of the
 //! normalised types below; each provider module maps its own API onto them.
 
 use crate::ctx::display;
 use serde::{Deserialize, Serialize};
 
 pub mod curseforge;
+pub mod hangar;
 pub mod modrinth;
+pub mod spigot;
 
 pub const LOADERS: [&str; 13] = [
     "fabric",
@@ -93,6 +95,10 @@ pub fn game_version(raw: &str) -> Result<String, anyhow::Error> {
 pub enum Provider {
     Modrinth,
     Curseforge,
+    /// PaperMC's plugin repository.
+    Hangar,
+    /// SpigotMC, through Spiget.
+    Spigot,
 }
 
 impl Provider {
@@ -100,6 +106,8 @@ impl Provider {
         match raw {
             "modrinth" => Ok(Self::Modrinth),
             "curseforge" => Ok(Self::Curseforge),
+            "hangar" => Ok(Self::Hangar),
+            "spigot" => Ok(Self::Spigot),
             other => Err(display(format!("Unknown provider \"{other}\"."))),
         }
     }
@@ -108,11 +116,13 @@ impl Provider {
         match self {
             Self::Modrinth => "modrinth",
             Self::Curseforge => "curseforge",
+            Self::Hangar => "hangar",
+            Self::Spigot => "spigot",
         }
     }
 }
 
-/// Provider ids: Modrinth base62 ids / slugs, CurseForge numbers.
+/// Provider ids: Modrinth base62 ids / slugs; CurseForge, Hangar and SpigotMC numbers.
 pub fn id(raw: &str) -> Result<String, anyhow::Error> {
     if raw.is_empty() || raw.len() > 64 || !raw.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         return Err(display("Invalid project or version id."));

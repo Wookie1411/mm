@@ -19,6 +19,8 @@ fn public(s: &ExtensionSettingsData) -> Value {
         "eggs": s.eggs,
         "modrinth_enabled": s.modrinth_enabled,
         "curseforge_enabled": s.curseforge_enabled,
+        "hangar_enabled": s.hangar_enabled,
+        "spigot_enabled": s.spigot_enabled,
         "curseforge_key_set": !s.curseforge_api_key.trim().is_empty(),
         "switch_eggs": s.switch_eggs,
     })
@@ -55,6 +57,8 @@ struct Payload {
     eggs: Option<Vec<uuid::Uuid>>,
     modrinth_enabled: Option<bool>,
     curseforge_enabled: Option<bool>,
+    hangar_enabled: Option<bool>,
+    spigot_enabled: Option<bool>,
     switch_eggs: Option<bool>,
     /// Absent = keep, "" = remove.
     curseforge_api_key: Option<compact_str::CompactString>,
@@ -100,6 +104,12 @@ async fn update(
     }
     if let Some(v) = data.curseforge_enabled {
         ext.curseforge_enabled = v;
+    }
+    if let Some(v) = data.hangar_enabled {
+        ext.hangar_enabled = v;
+    }
+    if let Some(v) = data.spigot_enabled {
+        ext.spigot_enabled = v;
     }
     if let Some(v) = data.switch_eggs {
         ext.switch_eggs = v;

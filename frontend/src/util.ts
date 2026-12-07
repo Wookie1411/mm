@@ -36,7 +36,14 @@ export const loaderLabel = (loader: string | null | undefined) =>
 export const PROVIDER_LABELS: Record<ProviderId, string> = {
   modrinth: 'Modrinth',
   curseforge: 'CurseForge',
+  hangar: 'Hangar',
+  spigot: 'SpigotMC',
 };
+
+export const PROVIDERS: ProviderId[] = ['modrinth', 'curseforge', 'hangar', 'spigot'];
+
+/** Sources that only have server plugins. */
+export const PLUGIN_ONLY_PROVIDERS: ProviderId[] = ['hangar', 'spigot'];
 
 export const SORTS = [
   { value: 'relevance', label: 'Relevance' },

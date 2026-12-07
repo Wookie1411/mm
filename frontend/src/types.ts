@@ -1,4 +1,4 @@
-export type ProviderId = 'modrinth' | 'curseforge';
+export type ProviderId = 'modrinth' | 'curseforge' | 'hangar' | 'spigot';
 
 export interface Settings {
   access: string;

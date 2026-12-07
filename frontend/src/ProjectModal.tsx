@@ -187,9 +187,12 @@ export default function ProjectModal({
       )}
       {project?.distribution_blocked && (
         <Alert color='yellow' mb='md'>
-          The author does not allow downloads through third-party apps. Download it from{' '}
+          {provider === 'spigot'
+            ? 'This plugin cannot be downloaded through apps (premium, or hosted on another site).'
+            : 'The author does not allow downloads through third-party apps.'}{' '}
+          Download it from{' '}
           <Anchor href={project.url} target='_blank' rel='noreferrer'>
-            CurseForge
+            {PROVIDER_LABELS[provider]}
           </Anchor>{' '}
           and upload it in the Files tab.
         </Alert>
@@ -288,7 +291,13 @@ export default function ProjectModal({
                               Installed
                             </Badge>
                           ) : blocked ? (
-                            <Tooltip label='The author blocks third-party downloads'>
+                            <Tooltip
+                              label={
+                                provider === 'spigot'
+                                  ? 'SpigotMC only lets apps download the newest version of free plugins'
+                                  : 'The author blocks third-party downloads'
+                              }
+                            >
                               <Button
                                 size='compact-xs'
                                 variant='default'

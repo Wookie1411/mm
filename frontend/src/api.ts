@@ -187,6 +187,8 @@ export interface AdminSettings {
   eggs: string[];
   modrinth_enabled: boolean;
   curseforge_enabled: boolean;
+  hangar_enabled: boolean;
+  spigot_enabled: boolean;
   switch_eggs: boolean;
   curseforge_key_set: boolean;
 }

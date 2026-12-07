@@ -424,6 +424,9 @@ fn yes() -> bool {
 
 async fn resolve(ctx: &Ctx, data: &PackRequest) -> Result<(Provider, Version), anyhow::Error> {
     let provider = Provider::parse(&data.provider)?;
+    if !matches!(provider, Provider::Modrinth | Provider::Curseforge) {
+        return Err(display("Modpacks come from Modrinth or CurseForge."));
+    }
     let project_id = providers::id(&data.project_id)?;
     let version_id = providers::id(&data.version_id)?;
     ctx.check_provider(provider)?;
@@ -583,6 +586,8 @@ pub async fn install(
     let title = match provider {
         Provider::Modrinth => ctx.modrinth()?.projects(std::slice::from_ref(&version.project_id)).await?,
         Provider::Curseforge => ctx.curseforge()?.projects(std::slice::from_ref(&version.project_id)).await?,
+        // resolve() only lets modpack providers through
+        Provider::Hangar | Provider::Spigot => vec![],
     }
     .pop()
     .map(|p| p.title)
@@ -985,6 +990,8 @@ pub async fn current(
             let project = match provider {
                 Provider::Modrinth => ctx.modrinth()?.projects(std::slice::from_ref(&project_id)).await,
                 Provider::Curseforge => ctx.curseforge()?.projects(std::slice::from_ref(&project_id)).await,
+                Provider::Hangar => ctx.hangar()?.projects(std::slice::from_ref(&project_id)).await,
+                Provider::Spigot => ctx.spigot()?.projects(std::slice::from_ref(&project_id)).await,
             }
             .ok()
             .and_then(|mut p| p.pop());

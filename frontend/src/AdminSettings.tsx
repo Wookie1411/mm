@@ -136,6 +136,18 @@ export default function AdminSettings() {
         onChange={(e) => setSettings({ ...settings, modrinth_enabled: e.currentTarget.checked })}
       />
       <Switch
+        label='Hangar'
+        description='PaperMC plugins (Paper, Velocity, Waterfall). No key needed.'
+        checked={settings.hangar_enabled}
+        onChange={(e) => setSettings({ ...settings, hangar_enabled: e.currentTarget.checked })}
+      />
+      <Switch
+        label='SpigotMC'
+        description='Spigot / Paper plugins through Spiget. No key needed; only the newest version of free plugins can be installed.'
+        checked={settings.spigot_enabled}
+        onChange={(e) => setSettings({ ...settings, spigot_enabled: e.currentTarget.checked })}
+      />
+      <Switch
         label='CurseForge'
         description='Needs an API key.'
         checked={settings.curseforge_enabled}

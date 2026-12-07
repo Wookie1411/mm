@@ -29,6 +29,10 @@ pub struct ExtensionSettingsData {
     pub eggs: Vec<uuid::Uuid>,
     pub modrinth_enabled: bool,
     pub curseforge_enabled: bool,
+    /// Hangar (PaperMC) plugins; no key needed.
+    pub hangar_enabled: bool,
+    /// SpigotMC plugins through Spiget; no key needed.
+    pub spigot_enabled: bool,
     /// From console.curseforge.com; stored encrypted, never sent to the browser
     /// (admin.rs and routes.rs only expose whether it is set).
     pub curseforge_api_key: compact_str::CompactString,
@@ -44,6 +48,8 @@ impl Default for ExtensionSettingsData {
             eggs: DEFAULT_EGGS.iter().filter_map(|u| u.parse().ok()).collect(),
             modrinth_enabled: true,
             curseforge_enabled: true,
+            hangar_enabled: true,
+            spigot_enabled: true,
             curseforge_api_key: "".into(),
             switch_eggs: false,
         }
@@ -78,6 +84,12 @@ impl ExtensionSettingsData {
         if self.curseforge_key().is_some() {
             out.push("curseforge");
         }
+        if self.hangar_enabled {
+            out.push("hangar");
+        }
+        if self.spigot_enabled {
+            out.push("spigot");
+        }
         out
     }
 }
@@ -93,6 +105,8 @@ impl SettingsSerializeExt for ExtensionSettingsData {
             .write_serde_setting("eggs", &self.eggs)?
             .write_raw_setting("modrinth_enabled", self.modrinth_enabled.to_compact_string())
             .write_raw_setting("curseforge_enabled", self.curseforge_enabled.to_compact_string())
+            .write_raw_setting("hangar_enabled", self.hangar_enabled.to_compact_string())
+            .write_raw_setting("spigot_enabled", self.spigot_enabled.to_compact_string())
             .write_raw_setting("switch_eggs", self.switch_eggs.to_compact_string())
             .write_raw_encrypted_setting("curseforge_api_key", self.curseforge_api_key.clone())
             .await
@@ -146,6 +160,14 @@ impl SettingsDeserializeExt for ExtensionSettingsDataDeserializer {
                 .take_raw_setting("curseforge_enabled")
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(d.curseforge_enabled),
+            hangar_enabled: deserializer
+                .take_raw_setting("hangar_enabled")
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(d.hangar_enabled),
+            spigot_enabled: deserializer
+                .take_raw_setting("spigot_enabled")
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(d.spigot_enabled),
             curseforge_api_key,
             switch_eggs: deserializer
                 .take_raw_setting("switch_eggs")

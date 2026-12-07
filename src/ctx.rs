@@ -4,7 +4,7 @@
 use crate::{
     detect::{self, Detected},
     files::ServerFiles,
-    providers::{Provider, curseforge::CurseForge, modrinth::Modrinth},
+    providers::{Provider, curseforge::CurseForge, hangar::Hangar, modrinth::Modrinth, spigot::Spigot},
     settings::{self, ExtensionSettingsData},
 };
 use axum::http::StatusCode;
@@ -125,6 +125,26 @@ impl Ctx {
         })
     }
 
+    pub fn hangar(&self) -> Result<Hangar<'_>, anyhow::Error> {
+        if !self.settings.hangar_enabled {
+            return Err(display("Hangar is disabled on this panel."));
+        }
+        Ok(Hangar {
+            client: &self.state.client,
+            user_agent: &self.user_agent,
+        })
+    }
+
+    pub fn spigot(&self) -> Result<Spigot<'_>, anyhow::Error> {
+        if !self.settings.spigot_enabled {
+            return Err(display("SpigotMC is disabled on this panel."));
+        }
+        Ok(Spigot {
+            client: &self.state.client,
+            user_agent: &self.user_agent,
+        })
+    }
+
     pub fn curseforge(&self) -> Result<CurseForge<'_>, anyhow::Error> {
         let Some(key) = self.settings.curseforge_key() else {
             return Err(display(
@@ -141,6 +161,8 @@ impl Ctx {
         match provider {
             Provider::Modrinth => self.modrinth().map(|_| ()),
             Provider::Curseforge => self.curseforge().map(|_| ()),
+            Provider::Hangar => self.hangar().map(|_| ()),
+            Provider::Spigot => self.spigot().map(|_| ()),
         }
     }
 

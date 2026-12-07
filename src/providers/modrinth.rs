@@ -8,6 +8,16 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 
 const API: &str = "https://api.modrinth.com/v2";
+/// Results read per request when filtering out client-only projects (Modrinth's maximum).
+const SCAN_BLOCK: u64 = 100;
+/// How far into Modrinth's results a filtered search reads.
+const MAX_SCAN: u64 = 10_000;
+
+/// A search hit that does not run on servers.
+fn client_only(h: &Value) -> bool {
+    h["server_side"].as_str() == Some("unsupported")
+}
+
 pub struct Modrinth<'a> {
     pub client: &'a reqwest::Client,
     pub user_agent: &'a str,
@@ -174,39 +184,65 @@ impl Modrinth<'_> {
         if let Some(v) = &q.game_version {
             facets.push(vec![format!("versions:{v}")]);
         }
-        if q.server_only {
-            // keeps "unknown" (common for plugins and data packs), drops client-only
-            facets.push(vec!["server_side!=unsupported".into()]);
-        }
         let index = match q.sort.as_str() {
             "downloads" | "follows" | "newest" | "updated" => q.sort.as_str(),
             _ => "relevance",
         };
-        let raw: Value = self
-            .get(
-                "/search",
-                &[
-                    ("query", q.query.clone()),
-                    ("facets", serde_json::to_string(&facets)?),
-                    ("index", index.to_string()),
-                    ("offset", q.offset.to_string()),
-                    ("limit", q.limit.to_string()),
-                ],
-            )
-            .await?;
+        let facets = serde_json::to_string(&facets)?;
+        let raw_page = |offset: u64, limit: u64| {
+            let facets = facets.clone();
+            async move {
+                let raw: Value = self
+                    .get(
+                        "/search",
+                        &[
+                            ("query", q.query.clone()),
+                            ("facets", facets),
+                            ("index", index.to_string()),
+                            ("offset", offset.to_string()),
+                            ("limit", limit.to_string()),
+                        ],
+                    )
+                    .await?;
+                Ok::<_, anyhow::Error>((
+                    raw["hits"].as_array().cloned().unwrap_or_default(),
+                    raw["total_hits"].as_u64().unwrap_or(0),
+                ))
+            }
+        };
 
+        if !q.server_only {
+            let (hits, total) = raw_page(q.offset, q.limit).await?;
+            return Ok(SearchPage { hits: hits.iter().map(hit).collect(), total, offset: q.offset, limit: q.limit });
+        }
+
+        // Modrinth's search ignores server_side facets, so client-only projects are dropped
+        // here. To keep pages full and consistent, the page is cut from the filtered stream:
+        // read Modrinth's results from the start, in blocks, until it reaches past this page.
+        let wanted = (q.offset + q.limit) as usize;
+        let mut kept: Vec<Value> = Vec::new();
+        let (mut raw_offset, mut raw_total, mut dropped) = (0u64, 0u64, 0u64);
+        while kept.len() < wanted && raw_offset < MAX_SCAN {
+            let (hits, total) = raw_page(raw_offset, SCAN_BLOCK).await?;
+            raw_total = total;
+            raw_offset += hits.len() as u64;
+            let n = hits.len();
+            for h in hits {
+                if client_only(&h) {
+                    dropped += 1;
+                } else {
+                    kept.push(h);
+                }
+            }
+            if (n as u64) < SCAN_BLOCK || raw_offset >= raw_total {
+                break;
+            }
+        }
+        let exhausted = raw_offset >= raw_total;
         Ok(SearchPage {
-            // the search index can lag behind a project's own setting; drop those stragglers too
-            hits: raw["hits"]
-                .as_array()
-                .map(|h| {
-                    h.iter()
-                        .filter(|h| !q.server_only || h["server_side"].as_str() != Some("unsupported"))
-                        .map(hit)
-                        .collect()
-                })
-                .unwrap_or_default(),
-            total: raw["total_hits"].as_u64().unwrap_or(0),
+            hits: kept.iter().skip(q.offset as usize).take(q.limit as usize).map(hit).collect(),
+            // exact once every result was read, otherwise an upper bound
+            total: if exhausted { kept.len() as u64 } else { raw_total.saturating_sub(dropped) },
             offset: q.offset,
             limit: q.limit,
         })
@@ -365,5 +401,36 @@ impl Modrinth<'_> {
             .filter(|v| v["version_type"].as_str() == Some("release"))
             .filter_map(|v| v["version"].as_str().map(String::from))
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// cargo test … -- --ignored live_modrinth_full_pages (needs network)
+    #[tokio::test]
+    #[ignore]
+    async fn live_modrinth_full_pages() {
+        let client = reqwest::Client::new();
+        let m = Modrinth { client: &client, user_agent: "calagopus-modmanager-test" };
+        let mut seen = std::collections::HashSet::new();
+        for page in 0..3 {
+            let q = SearchQuery {
+                loader: Some("paper"),
+                server_only: true,
+                limit: 24,
+                offset: page * 24,
+                sort: "relevance".into(),
+                ..Default::default()
+            };
+            let r = m.search(&q).await.unwrap();
+            println!("page {}: {} hits, total {}", page + 1, r.hits.len(), r.total);
+            assert_eq!(r.hits.len(), 24);
+            assert!(r.hits.iter().all(|h| h.server_side.as_deref() != Some("unsupported")));
+            for h in &r.hits {
+                assert!(seen.insert(h.id.clone()), "{} shown twice", h.title);
+            }
+        }
     }
 }
