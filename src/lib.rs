@@ -19,6 +19,7 @@ mod detect;
 mod eggs;
 mod files;
 mod installed;
+mod loader;
 mod modlist;
 mod modpack;
 mod pack;

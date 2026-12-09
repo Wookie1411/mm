@@ -10,6 +10,8 @@ import * as api from './api';
 import Browse from './Browse';
 import DiagnoseView from './DiagnoseView';
 import InstalledView from './InstalledView';
+import JobProgress from './JobProgress';
+import LoaderDialog from './LoaderDialog';
 import ModpackDialog from './ModpackDialog';
 import ModpackView from './ModpackView';
 import ProjectModal from './ProjectModal';
@@ -20,6 +22,7 @@ import {
   Installed,
   InstalledList,
   InstallResult,
+  ModpackJob,
   ProviderId,
   Settings,
   Target,
@@ -105,6 +108,10 @@ export default function ModManager() {
     title: string;
   } | null>(null);
   const [jobStarted, setJobStarted] = useState(0);
+  const [loaderDialog, setLoaderDialog] = useState(false);
+  const [loaderJob, setLoaderJob] = useState<ModpackJob | null>(null);
+  /** Bumped when a loader install starts here, to follow its progress. */
+  const [loaderStarted, setLoaderStarted] = useState(0);
 
   useEffect(() => {
     api
@@ -137,6 +144,43 @@ export default function ModManager() {
   }, [server]);
 
   const isModpack = target?.kind === 'modpack';
+
+  // follow a loader install: one running when the page opens, or one started from it
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      try {
+        const j = await api.loaderJob(server);
+        if (!alive) return;
+        if (!j || (j.state !== 'running' && loaderStarted === 0)) return;
+        setLoaderJob(j);
+        if (j.state === 'running') {
+          timer = setTimeout(tick, 2000);
+        } else {
+          // the server runs another loader now: detect it again and show its mods
+          const c = await api.getContext(server);
+          if (!alive) return;
+          setContext(c);
+          setTarget(
+            (t) =>
+              t && {
+                ...t,
+                loader: c.detected.loader && !isPluginLoader(c.detected.loader) ? c.detected.loader : t.loader,
+                game_version: c.detected.game_version ?? t.game_version,
+              },
+          );
+        }
+      } catch {
+        if (alive) timer = setTimeout(tick, 5000);
+      }
+    };
+    tick();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [server, loaderStarted]);
 
   // remember the tab per server for this browser session
   useEffect(() => {
@@ -391,19 +435,38 @@ export default function ModManager() {
               }
             />
           ) : (
-            <InstalledView
-              server={server}
-              settings={settings}
-              target={target}
-              filters={filters}
-              list={installed}
-              loading={installedLoading}
-              onRefresh={loadInstalled}
-              onOpen={(p, id, tab) => setOpen({ provider: p, id, tab })}
-              onInstalled={onInstalled}
-            />
+            <>
+              {loaderJob && <JobProgress job={loaderJob} kind='loader' />}
+              <InstalledView
+                server={server}
+                settings={settings}
+                target={target}
+                filters={filters}
+                list={installed}
+                loading={installedLoading}
+                onRefresh={loadInstalled}
+                onOpen={(p, id, tab) => setOpen({ provider: p, id, tab })}
+                onInstalled={onInstalled}
+                onInstallLoader={
+                  kind === 'mods' && context && loaderJob?.state !== 'running' ? () => setLoaderDialog(true) : undefined
+                }
+              />
+            </>
           )}
         </>
+      )}
+
+      {loaderDialog && context && (
+        <LoaderDialog
+          server={server}
+          context={context}
+          onClose={() => setLoaderDialog(false)}
+          onStarted={() => {
+            setView('installed');
+            setLoaderStarted((n) => n + 1);
+            addToast('Installing the loader. Follow the progress here.', 'success');
+          }}
+        />
       )}
 
       {open && target && settings && (

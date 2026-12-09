@@ -344,17 +344,17 @@ fn yes() -> bool {
     true
 }
 
-struct Job {
-    provider: Provider,
-    project_id: String,
-    version_id: Option<String>,
-    replace: Option<String>,
+pub(crate) struct Job {
+    pub provider: Provider,
+    pub project_id: String,
+    pub version_id: Option<String>,
+    pub replace: Option<String>,
     /// Title of the mod that needed this one.
-    required_by: Option<String>,
+    pub required_by: Option<String>,
 }
 
 /// A slug-ish key for matching the same mod across providers and file names.
-fn norm(s: &str) -> String {
+pub(crate) fn norm(s: &str) -> String {
     s.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect()
 }
 
@@ -548,7 +548,7 @@ async fn install(
 }
 
 /// Install (or replace) one project. `Ok(None)` = a dependency that is already there.
-async fn install_one(
+pub(crate) async fn install_one(
     ctx: &Ctx,
     t: &Resolved,
     dir: &str,
@@ -759,6 +759,9 @@ pub fn router(state: &State) -> OpenApiRouter<State> {
         .route("/import/pack", post(crate::pack::from_pack))
         .route("/crash/sources", get(crate::crash::sources))
         .route("/crash/analyze", post(crate::crash::analyze))
+        .route("/loader/plan", post(crate::loader::plan))
+        .route("/loader/install", post(crate::loader::install))
+        .route("/loader/job", get(crate::loader::job))
         .route("/modpack/plan", post(crate::modpack::plan))
         .route("/modpack/install", post(crate::modpack::install))
         .route("/modpack/job", get(crate::modpack::job))

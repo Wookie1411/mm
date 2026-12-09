@@ -25,6 +25,20 @@ const STEPS: Record<string, { label: string; describe: (job: ModpackJob) => stri
   check: { label: 'Final check', describe: () => 'Making sure every file arrived in one piece.' },
 };
 
+/** The steps of a loader switch. */
+const LOADER_STEPS: Record<string, { label: string; describe: (job: ModpackJob) => string }> = {
+  check: { label: 'Check the installed mods', describe: () => 'Looking up every mod for the new loader.' },
+  server: {
+    label: 'Install the loader',
+    describe: () => 'The server shows as "installing" for a few minutes; that is normal.',
+  },
+  mods: {
+    label: 'Swap the mods',
+    describe: (job) =>
+      job.total ? `${Math.min(job.done, job.total)} of ${job.total} mods` : 'Moving the old mods aside.',
+  },
+};
+
 const minutes = (from: number, to: number) => {
   const s = Math.max(0, Math.round(to - from));
   if (s < 60) return `${s} s`;
@@ -33,8 +47,10 @@ const minutes = (from: number, to: number) => {
 };
 
 /** A modpack install, for people who do not read logs: numbered steps, one result line, details folded away. */
-export default function JobProgress({ job }: { job: ModpackJob }) {
+export default function JobProgress({ job, kind = 'modpack' }: { job: ModpackJob; kind?: 'modpack' | 'loader' }) {
   const [details, setDetails] = useState(false);
+  const steps = kind === 'loader' ? LOADER_STEPS : STEPS;
+  const loader = kind === 'loader';
   const phases = job.phases?.length ? job.phases : ['download', 'mods', 'check'];
   const current = job.state === 'done' ? phases.length : Math.max(0, phases.indexOf(job.phase ?? phases[0]));
   const running = job.state === 'running';
@@ -50,7 +66,7 @@ export default function JobProgress({ job }: { job: ModpackJob }) {
             {running ? 'Installing' : failed ? 'Could not install' : 'Installed'} {job.title}
           </Text>
           <Text size='xs' c='dimmed'>
-            Version {job.version} ·{' '}
+            {loader ? 'Loader version' : 'Version'} {job.version} ·{' '}
             {running
               ? `running for ${minutes(job.started, now)}`
               : job.finished
@@ -62,7 +78,7 @@ export default function JobProgress({ job }: { job: ModpackJob }) {
 
       <Stepper active={current} orientation='vertical' size='sm' allowNextStepsSelect={false}>
         {phases.map((p, i) => {
-          const step = STEPS[p] ?? { label: p, describe: () => '' };
+          const step = steps[p] ?? { label: p, describe: () => '' };
           const here = i === current;
           return (
             <Stepper.Step
@@ -91,8 +107,19 @@ export default function JobProgress({ job }: { job: ModpackJob }) {
       </Stepper>
 
       {job.state === 'done' && attention === 0 && (
-        <Alert color='green' mt='md' icon={<FontAwesomeIcon icon={faCircleCheck} />} title='Your modpack is ready'>
+        <Alert
+          color='green'
+          mt='md'
+          icon={<FontAwesomeIcon icon={faCircleCheck} />}
+          title={loader ? 'The new loader is ready' : 'Your modpack is ready'}
+        >
           Start the server to play. The first start can take a few minutes while it sets everything up.
+          {loader && job.skipped.length > 0 && (
+            <Text size='sm' mt={4}>
+              {job.skipped.length} mod{job.skipped.length === 1 ? ' has' : 's have'} no version for the new loader and
+              stayed in the backup folder: {job.skipped.join(', ')}.
+            </Text>
+          )}
         </Alert>
       )}
       {job.state === 'done' && attention > 0 && (
@@ -125,8 +152,16 @@ export default function JobProgress({ job }: { job: ModpackJob }) {
           )}
           {job.failed.length > 0 && (
             <Text size='sm' mt={job.manual.length ? 'xs' : 0}>
-              {job.failed.length} file{job.failed.length === 1 ? '' : 's'} could not be installed. Click{' '}
-              <b>Reinstall</b> below to try again; files that are already there are kept.
+              {job.failed.length} file{job.failed.length === 1 ? '' : 's'} could not be installed.{' '}
+              {loader ? (
+                <>
+                  Install them from <b>Browse</b>.
+                </>
+              ) : (
+                <>
+                  Click <b>Reinstall</b> below to try again; files that are already there are kept.
+                </>
+              )}
             </Text>
           )}
         </Alert>
@@ -135,7 +170,9 @@ export default function JobProgress({ job }: { job: ModpackJob }) {
         <Alert color='red' mt='md' icon={<FontAwesomeIcon icon={faCircleExclamation} />} title='The install stopped'>
           <Text size='sm'>{job.step}</Text>
           <Text size='xs' c='dimmed' mt={4}>
-            Fix the problem above if it names one, then click <b>Reinstall</b> below to try again.
+            {loader
+              ? 'Fix the problem above if it names one, then install the loader again.'
+              : 'Fix the problem above if it names one, then click Reinstall below to try again.'}
           </Text>
         </Alert>
       )}
@@ -171,7 +208,8 @@ export default function JobProgress({ job }: { job: ModpackJob }) {
           )}
           {job.skipped.length > 0 && (
             <Text size='xs' c='dimmed'>
-              Left out {job.skipped.length} client-only: {job.skipped.join(', ')}
+              {loader ? `Not carried over (${job.skipped.length})` : `Left out ${job.skipped.length} client-only`}:{' '}
+              {job.skipped.join(', ')}
             </Text>
           )}
         </Stack>

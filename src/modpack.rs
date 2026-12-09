@@ -553,7 +553,7 @@ pub struct Job {
 }
 
 /// Whether an install job is running on this server (one stuck for an hour does not count).
-async fn running(ctx: &Ctx) -> bool {
+pub(crate) async fn running(ctx: &Ctx) -> bool {
     ctx.peek::<Job>(JOB)
         .await
         .is_some_and(|job| job.state == "running" && chrono::Utc::now().timestamp() - job.started < 3600)
@@ -581,6 +581,9 @@ pub async fn install(
     }
     if running(&ctx).await {
         return Err(display("A modpack install is already running on this server.").into());
+    }
+    if crate::loader::running(&ctx).await {
+        return Err(display("A loader install is running on this server; wait until it is done.").into());
     }
     let (provider, version) = resolve(&ctx, &data).await?;
     let title = match provider {

@@ -7,6 +7,8 @@ import {
   ImportPreview,
   InstalledList,
   InstallResult,
+  LoaderPlan,
+  LoaderRequest,
   ModList,
   ModpackJob,
   ModpackPlan,
@@ -155,6 +157,20 @@ export const modpackInstall = async (server: string, req: ModpackRequest): Promi
 
 export const modpackJob = async (server: string): Promise<ModpackJob | null> => {
   const { data } = await http.get(`${base(server)}/modpack/job`);
+  return data.job;
+};
+
+export const loaderPlan = async (server: string, req: LoaderRequest): Promise<LoaderPlan> => {
+  const { data } = await http.post(`${base(server)}/loader/plan`, req, { timeout: 300_000 });
+  return data;
+};
+
+export const loaderInstall = async (server: string, req: LoaderRequest): Promise<void> => {
+  await http.post(`${base(server)}/loader/install`, req, { timeout: 180_000 });
+};
+
+export const loaderJob = async (server: string): Promise<ModpackJob | null> => {
+  const { data } = await http.get(`${base(server)}/loader/job`);
   return data.job;
 };
 

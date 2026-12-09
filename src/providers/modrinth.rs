@@ -433,4 +433,30 @@ mod tests {
             }
         }
     }
+
+    /// What loader switches rely on: a version list per loader that is empty, not an error, when
+    /// there is none, and search finding the same project by slug.
+    /// cargo test … -- --ignored live_modrinth_loader_lookup (needs network)
+    #[tokio::test]
+    #[ignore]
+    async fn live_modrinth_loader_lookup() {
+        let client = reqwest::Client::new();
+        let m = Modrinth { client: &client, user_agent: "calagopus-modmanager-test" };
+        let neo = m.versions("sodium", Some("neoforge"), Some("1.21.1")).await.unwrap();
+        println!("sodium neoforge 1.21.1: {:?}", super::super::pick_best(neo.clone()).map(|v| v.version_number));
+        assert!(!neo.is_empty());
+        assert!(neo.iter().all(|v| v.loaders.iter().any(|l| l == "neoforge")));
+        let none = m.versions("fabric-api", Some("forge"), Some("1.20.1")).await.unwrap();
+        assert!(none.is_empty());
+        let q = SearchQuery {
+            query: "Sodium".into(),
+            loader: Some("neoforge"),
+            game_version: Some("1.21.1".into()),
+            limit: 10,
+            sort: "relevance".into(),
+            ..Default::default()
+        };
+        let hits = m.search(&q).await.unwrap().hits;
+        assert!(hits.iter().any(|h| h.slug == "sodium"));
+    }
 }

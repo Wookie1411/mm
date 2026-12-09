@@ -1,6 +1,7 @@
 import {
   faArrowUp,
   faCodeBranch,
+  faCubes,
   faQuestionCircle,
   faSearch,
   faSyncAlt,
@@ -43,6 +44,8 @@ interface Props {
   onRefresh: (fresh: boolean) => void;
   onOpen: (provider: ProviderId, id: string, tab: 'versions' | 'details') => void;
   onInstalled: (result: InstallResult) => void;
+  /** Open the "Install a mod loader" dialog (mod servers only). */
+  onInstallLoader?: () => void;
 }
 
 type Filter = 'all' | 'updates' | 'disabled' | 'unknown';
@@ -57,6 +60,7 @@ export default function InstalledView({
   onRefresh,
   onOpen,
   onInstalled,
+  onInstallLoader,
 }: Props) {
   const { addToast } = useToast();
   const [search, setSearch] = useState('');
@@ -184,6 +188,17 @@ export default function InstalledView({
             </Text>
           )}
           <ModListTools server={server} settings={settings} target={target} onInstalled={onInstalled} />
+          {canManage && onInstallLoader && (
+            <Button
+              variant='default'
+              size='xs'
+              leftSection={<FontAwesomeIcon icon={faCubes} />}
+              disabled={locked}
+              onClick={onInstallLoader}
+            >
+              Install loader
+            </Button>
+          )}
           <Button
             variant='default'
             size='xs'

@@ -257,3 +257,39 @@ export interface CrashAnalysis {
   headline: string[];
   findings: CrashFinding[];
 }
+
+/** What becomes of one jar in /mods when the server moves to another loader. */
+export interface LoaderAlternative {
+  file: string;
+  title: string;
+  icon_url: string | null;
+  enabled: boolean;
+  /** keep: runs as is · available: replaced · manual: needs a hand download · missing · unknown */
+  status: 'keep' | 'available' | 'manual' | 'missing' | 'unknown';
+  provider: ProviderId | null;
+  project_id: string | null;
+  project_title: string | null;
+  /** The replacement comes from the other mod site. */
+  elsewhere: boolean;
+  version: Version | null;
+  page: string | null;
+}
+
+export interface LoaderRequest {
+  loader: string;
+  minecraft: string;
+  loader_version?: string;
+  migrate?: boolean;
+  wipe?: boolean;
+}
+
+export interface LoaderPlan {
+  loader: string;
+  minecraft: string;
+  server: { loader: string | null; game_version: string | null };
+  switch: ModpackPlan['switch_version'];
+  mods: LoaderAlternative[];
+  warnings: string[];
+  can_switch: boolean;
+  can_wipe: boolean;
+}
