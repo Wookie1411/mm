@@ -8,7 +8,7 @@ import SidebarFilter from './SidebarFilter.tsx';
 class DevEmrekmekModmanagerExtension extends Extension {
   public cardConfigurationPage: React.FC | null = AdminSettings;
   public cardComponent: React.FC | null = null;
-  public cardIcon: React.ReactNode = <FontAwesomeIcon icon={faPuzzlePiece} />;
+  public cardIcon: React.ReactElement = <FontAwesomeIcon icon={faPuzzlePiece} />;
 
   public initialize(ctx: ExtensionContext): void {
     ctx.extensionRegistry.enterRoutes((routes) =>
